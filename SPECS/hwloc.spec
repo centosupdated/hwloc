@@ -1,7 +1,7 @@
 Summary:   Portable Hardware Locality - portable abstraction of hierarchical architectures
 Name:      hwloc
 Version:   1.7
-Release:   1.2%{?dist}
+Release:   3%{?dist}
 License:   BSD
 Group:     Applications/System
 URL:       http://www.open-mpi.org/projects/hwloc/
@@ -121,6 +121,12 @@ autoreconf --force --install
 
 
 %changelog
+* Fri Jan 24 2014 Daniel Mach <dmach@redhat.com> - 1.7-3
+- Mass rebuild 2014-01-24
+
+* Fri Dec 27 2013 Daniel Mach <dmach@redhat.com> - 1.7-2
+- Mass rebuild 2013-12-27
+
 * Fri Sep 13 2013 Jay Fenlason <fenlason@redhat.com> - 1.7-1.2
 - Split out lstopo into a -gui subpackage, so the hwloc base package
   does not pull in all of X.
