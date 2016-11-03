@@ -1,16 +1,18 @@
 Summary:   Portable Hardware Locality - portable abstraction of hierarchical architectures
 Name:      hwloc
-Version:   1.7
-Release:   5%{?dist}
+Version:   1.11.2
+Release:   1%{?dist}
 License:   BSD
 Group:     Applications/System
 URL:       http://www.open-mpi.org/projects/hwloc/
-Source0:   http://www.open-mpi.org/software/hwloc/v1.7/downloads/%{name}-%{version}.tar.bz2
-Patch0:    hwloc-1.7.patch
-Patch1:    hwloc-1.7-manpage.patch
-Patch2:    hwloc-1.7-lstopo-manpage.patch
-Patch3:    hwloc-1.7-desktop-entry.patch
-Patch4:    hwloc-1.7-xeon-phi.patch
+Source0:   http://www.open-mpi.org/software/hwloc/v1.11/downloads/%{name}-%{version}.tar.bz2
+Patch0:    hwloc-1.11.2-x2apic.patch
+Patch1:    hwloc-1.11.2-dump-service.patch
+Patch2:    hwloc-1.11.2-dump-remove-hardwire.patch
+Patch3:    hwloc-1.11.2-dump-cleanups.patch
+Patch4:    hwloc-1.11.2-dump-remove-stop.patch
+Patch5:    hwloc-1.11.2-hwloc-dump-x86-only.patch
+
 Requires:  %{name}-libs = %{version}-%{release} 
 
 BuildRequires: libX11-devel libxml2-devel cairo-devel ncurses-devel libpciaccess-devel transfig doxygen texlive-latex texlive-makeindex libtool-ltdl-devel autoconf automake libtool
@@ -60,6 +62,17 @@ Requires:  %{name}-libs = %{version}-%{release}
 %description gui
 GUI-based tool for displaying system topology information.
 
+%package plugins
+Summary:   Plugins for hwloc
+Group:     Development/Libraries
+Requires:  %{name}-plugins = %{version}-%{release}
+
+%description plugins
+ This package contains plugins for hwloc. This includes
+  - PCI support
+  - GL support
+  - libxml support
+
 %prep
 %setup -q
 %patch0 -p1
@@ -67,10 +80,11 @@ GUI-based tool for displaying system topology information.
 %patch2 -p1
 %patch3 -p1
 %patch4 -p1
+%patch5 -p1
 
 %build
 autoreconf --force --install
-%configure
+%configure --enable-plugins --disable-silent-rules
 ##sed -i 's|^hardcode_libdir_flag_spec=.*|hardcode_libdir_flag_spec=""|g' libtool
 ##sed -i 's|^runpath_var=LD_RUN_PATH|runpath_var=DIE_RPATH_DIE|g' libtool
 %{__make} %{?_smp_mflags} V=1
@@ -82,15 +96,28 @@ autoreconf --force --install
 %{__chmod} 0755 %{buildroot}%{_bindir}/hwloc-assembler-remote
 
 # We don't ship .la files.
-%{__rm} -rf %{buildroot}%{_libdir}/libhwloc.la
+find %{buildroot} -name '*.la' -exec rm -f {} ';'
 
 %{__mv} %{buildroot}%{_defaultdocdir}/%{name} %{buildroot}%{_defaultdocdir}/%{name}-%{version}
 %{__cp} -p AUTHORS COPYING NEWS README VERSION %{buildroot}%{_defaultdocdir}/%{name}-%{version}
-%{__cp} -p doc/hwloc-hello.c %{buildroot}%{_defaultdocdir}/%{name}-%{version}
+%{__cp} -rp doc/examples %{buildroot}%{_defaultdocdir}/%{name}-%{version}
+mv  %{buildroot}%{_defaultdocdir}/%{name}-%{version}/examples/Makefile  %{buildroot}%{_defaultdocdir}/%{name}-%{version}/examples/Makefile_%{_arch}
 desktop-file-validate %{buildroot}/%{_datadir}/applications/lstopo.desktop
+%ifarch x86_64 i686
+mkdir -p %{buildroot}%{_unitdir}
+%{__mv} %{buildroot}/usr/share/hwloc/hwloc-dump-hwdata.service %{buildroot}%{_unitdir}/hwloc-dump-hwdata.service
+%endif
 
 %check
 %{__make} check
+
+%ifarch x86_64 i686
+%post
+%systemd_post hwloc-dump-hwdata.service
+
+%preun
+%systemd_preun hwloc-dump-hwdata.service
+%endif
 
 %post libs -p /sbin/ldconfig
 
@@ -98,6 +125,10 @@ desktop-file-validate %{buildroot}/%{_datadir}/applications/lstopo.desktop
 
 %files
 %defattr(-, root, root, -)
+%ifarch x86_64 i686
+%{_sbindir}/%{name}*
+%{_unitdir}/hwloc-dump-hwdata.service
+%endif
 %{_bindir}/%{name}*
 %{_bindir}/lstopo-no-graphics
 %{_mandir}/man1/%{name}*
@@ -110,7 +141,7 @@ desktop-file-validate %{buildroot}/%{_datadir}/applications/lstopo.desktop
 %dir %{_includedir}/%{name}
 %{_includedir}/%{name}/*
 %{_includedir}/%{name}.h
-%{_defaultdocdir}/%{name}-%{version}/*c
+%{_defaultdocdir}/%{name}-%{version}/examples
 %{_libdir}/*.so
 
 %files libs
@@ -128,8 +159,17 @@ desktop-file-validate %{buildroot}/%{_datadir}/applications/lstopo.desktop
 %{_mandir}/man1/lstopo.*
 %{_datadir}/applications/lstopo.desktop
 
+%files plugins
+%dir %{_libdir}/%{name}
+%{_libdir}/%{name}/hwloc*
+
 
 %changelog
+* Fri Jul  1 2016 Don Zickus <dzickus@redhat.com> - 1.11.2-1
+- Rebase to 1.11.2
+- Xeon Phi dump support
+  Resolves: rhbz1273325 rhbz1314459
+
 * Tue Jul 14 2015 Don Zickus <dzickus@redhat.com> - 1.7-5
 - Xeon Phi fixes
   Resolves: rhbz1227786
@@ -190,7 +230,7 @@ desktop-file-validate %{buildroot}/%{_datadir}/applications/lstopo.desktop
 * Thu Apr 12 2012 Dan Horák <dan[at]danny.cz> - 1.4-2
 - no InfiniBand on s390(x)
 
-* Wed Feb 14 2012 Jirka Hladky  <hladky.jiri@gmail.com> - 1.4-1
+* Tue Feb 14 2012 Jirka Hladky  <hladky.jiri@gmail.com> - 1.4-1
 - Update to 1.4 release
 
 * Mon Nov 14 2011 Peter Robinson <pbrobinson@fedoraproject.org> - 1.3-1
