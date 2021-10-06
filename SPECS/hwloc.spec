@@ -1,10 +1,12 @@
 Summary:   Portable Hardware Locality - portable abstraction of hierarchical architectures
 Name:      hwloc
 Version:   2.2.0
-Release:   1%{?dist}
+Release:   3%{?dist}
 License:   BSD
 URL:       http://www.open-mpi.org/projects/hwloc/
 Source0:   http://www.open-mpi.org/software/hwloc/v2.0/downloads/%{name}-%{version}.tar.bz2
+Source1:   http://www.open-mpi.org/software/hwloc/v1.11/downloads/%{name}-1.11.9.tar.bz2
+
 Requires:  %{name}-libs%{?_isa} = %{version}-%{release}
 
 BuildRequires: gcc
@@ -78,10 +80,31 @@ Requires:  %{name}-plugins%{?_isa} = %{version}-%{release}
   - GL support
   - libxml support
 
-%prep
-%autosetup -p1
+%package -n compat-hwloc1
+Summary:   Compat package for hwloc-1.11.9
 
+%description -n compat-hwloc1
+ This package contains a compat library for hwloc-1.11.9.
+
+%prep
+%setup -q hwloc_src -b 1
 %build
+
+# BUILD THE PACKAGE
+
+# The ./configure script will support --runstatedir= when generated with
+# autoconf 2.70. Until then, tell it about /run using the export:
+export runstatedir=/run
+%configure --enable-plugins --disable-silent-rules
+# Remove rpaths
+sed -i 's|^hardcode_libdir_flag_spec=.*|hardcode_libdir_flag_spec=""|g' libtool
+sed -i 's|^runpath_var=LD_RUN_PATH|runpath_var=DIE_RPATH_DIE|g' libtool
+make %{?_smp_mflags}
+
+
+# BUILD THE COMPAT LIBRARY
+
+cd ../%{name}-1.11.9
 # The ./configure script will support --runstatedir= when generated with
 # autoconf 2.70. Until then, tell it about /run using the export:
 export runstatedir=/run
@@ -92,6 +115,9 @@ sed -i 's|^runpath_var=LD_RUN_PATH|runpath_var=DIE_RPATH_DIE|g' libtool
 make %{?_smp_mflags}
 
 %install
+
+# INSTALL THE PACKAGE
+
 make install DESTDIR=%{buildroot} INSTALL="%{__install} -p"
 
 # We don't ship .la files.
@@ -117,8 +143,11 @@ mv %{buildroot}%{_datadir}/%{name}/hwloc-dump-hwdata.service %{buildroot}%{_unit
 rm %{buildroot}%{_datadir}/%{name}/hwloc-dump-hwdata.service
 %endif
 
-%check
-LD_LIBRARY_PATH=$PWD/hwloc/.libs make check
+# INSTALL THE COMPAT LIBRARY
+
+cd ../%{name}-1.11.9
+mkdir -p %{buildroot}%{_libdir}
+cp ./src/.libs/libhwloc.so.5 %{buildroot}%{_libdir}/
 
 %ifarch %{ix86} x86_64
 %post
@@ -174,7 +203,16 @@ LD_LIBRARY_PATH=$PWD/hwloc/.libs make check
 %dir %{_libdir}/%{name}
 %{_libdir}/%{name}/hwloc*
 
+%files -n compat-hwloc1
+%{_libdir}/libhwloc*so.5*
+
 %changelog
+* Wed Jul  7 2021 Prarit Bhargava <prarit@redhat.com> - 2.2.0-3
+- Add compat-hwloc1 subpackage [1979150]
+
+* Mon May 17 2021 Prarit Bhargava <prarit@redhat.com> - 2.2.0-2
+- Add support for node 0 offline
+
 * Mon Oct 12 2020 Prarit Bhargava <prarit@redhat.com> - 2.2.0-1
 - Rebuild for 8.4.0
 
